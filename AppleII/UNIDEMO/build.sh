@@ -118,17 +118,17 @@ CATALOG=$("$CADIUS" catalog "$DISK")
 echo "$CATALOG"
 
 # Fail the build if any expected file is missing from the disk (Cadius can
-# skip a file without returning an error).
+# skip a file without returning an error). The catalog is a tree: "/VOL/" for
+# the root, "  /FOLDER/" for each folder, then one file per line (name first).
 echo "== Checking the catalog"
-missing=0
-while IFS='|' read -r folder name; do
-  if ! echo "$CATALOG" | grep -Fq "/$VOL/${folder:+$folder/}$name"; then
-    echo "   MISSING: /$VOL/${folder:+$folder/}$name"
-    missing=$((missing+1))
-  fi
-done < "$OUT/expected.txt"
-if [ "$missing" -ne 0 ]; then
-  echo "ERROR: $missing file(s) missing from $DISK" >&2
+echo "$CATALOG" | awk '
+  /^\/[A-Za-z0-9.]+\/ *$/ { folder=""; next }
+  /^  \/[A-Za-z0-9.]+\/ *$/ { f=$1; gsub("/","",f); folder=f; next }
+  /^  +[A-Z][A-Z0-9.]* +[A-Z]+ +\$/ { print folder "|" $1 }
+' | sort > "$OUT/found.txt"
+{ cat "$OUT/expected.txt"; echo "|PRODOS"; echo "|BASIC.SYSTEM"; } | sort > "$OUT/expected.sorted"
+if ! diff "$OUT/expected.sorted" "$OUT/found.txt"; then
+  echo "ERROR: the files on $DISK differ from the expected list (< expected, > found)" >&2
   exit 1
 fi
-echo "   all $(wc -l < "$OUT/expected.txt") files present"
+echo "   all $(wc -l < "$OUT/expected.sorted") files present"
