@@ -29,6 +29,15 @@ When the disk boots, the menu shows:
   calculations do not work.
 - To build from source: see [Building](#building).
 
+## Warning: possible data loss
+
+The RW menu and the Mac disk tool **write to the 3.5" floppy inserted in the
+UniDisk** and can **format** it: whatever is on that floppy can be lost. Use a
+blank or expendable floppy, and check the unit number when more than one drive
+is connected. The software is provided **as is, without warranty** (GPL v3):
+the author is not responsible for lost data, damaged floppies or damaged
+drives.
+
 ## The main menu
 
 | Key | Entry | What it does |
@@ -85,6 +94,9 @@ UniDisk 3.5: volume info, catalog, read/write/hex-dump blocks, format 400K or
 800K (and ProDOS), **create MFS files**, restore the drive's own firmware, and
 receive a disk image over the serial port. `MACWRITE` and `MACCHECK` write and
 checksum-verify a disk image sent from a Mac.
+The Mac side of that transfer is the
+[Mac Image Writer](mac-image-writer-macos/README.md) script, with a step-by-step
+guide.
 
 ## Disk layout
 
