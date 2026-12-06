@@ -1,0 +1,99 @@
+#!/bin/bash
+# build.sh - assemble the UNIDEMO sources and build the ProDOS disk image.
+#
+# Needs: merlin32, cadius, and ProDOS 2.4.x (PRODOS + BASIC.SYSTEM files).
+# Also bastoken (https://github.com/KrisKennaway/bastoken) to tokenize the Applesoft
+# sources in bas/: set BASTOKEN to the command, e.g. "python3 bastoken/bastoken.py".
+#
+# Usage:  ./build.sh            -> build/UNIDEMO1.po
+# Env:    MERLIN, CADIUS, PRODOS_DIR (default ../../PRODOS.2.4.3), BASTOKEN, OUT
+set -euo pipefail
+cd "$(dirname "$0")"
+
+MERLIN=${MERLIN:-merlin32}
+CADIUS=${CADIUS:-cadius}
+PRODOS_DIR=${PRODOS_DIR:-../../PRODOS.2.4.3}
+OUT=${OUT:-build}
+VOL=UNIDEMO
+DISK="$OUT/UNIDEMO1.po"   # release file name; the ProDOS volume stays /UNIDEMO/
+STAGE="$OUT/stage"
+
+# source dir | program | load address | folder on the disk ("" = volume root)
+PROGRAMS='
+.|SPKERN|6000|
+utils|BINLOADER|0300|
+memory-dump|UDUMP|8000|DUMP
+integer|UCALC1|8000|INT
+integer|UCALC2|8000|INT
+integer|UCALCN|8000|INT
+rw-test|UDUMPRW|8000|RW
+rw-test|UNIIO|8000|RW
+rw-test|UADD|8000|RW
+rw-test|UADD2|8000|RW
+rw-test|UFPMATH|8000|RW
+rw-test|UNADDN|8000|RW
+rw-test|UCPE|8000|RW
+rw-test|UDIB|8000|TEST
+rw-test|UWPCHK|8000|TEST
+fp-converter|Conv3p|8000|FP
+fp-converter|Conv4p|8000|FP
+fp-converter|Conv5p|8000|FP
+fp|UCALCFP|9000|FP
+fp|UCALCFM|9000|FP
+fp|UCALCFM2|9000|FP
+fp|UCALCFP2|9000|FP
+fp|USQRT|9000|FP
+lissajous|ULISSAH|8000|LISSA
+lissajous|ULISSA|0505|LISSA
+mac|UMACDK|8000|MAC
+'
+
+# Applesoft sources | name on the disk | folder
+BASIC='
+STARTUP|STARTUP|
+RWMENU|RWMENU|RW
+UCPE|UCPE.BAS|RW
+UMACDK|UMACDK.BAS|MAC
+MACWRITE|MACWRITE|MAC
+MACCHECK|MACCHECK|MAC
+'
+
+rm -rf "$OUT"; mkdir -p "$STAGE" "$OUT/src"
+# assemble in a copy, so the source tree never gets Merlin32 output files
+tar --exclude="./$OUT" --exclude=./build.sh -cf - . | tar -xf - -C "$OUT/src"
+
+echo "== Assembling"
+while IFS='|' read -r dir prog addr folder; do
+  [ -z "$prog" ] && continue
+  (cd "$OUT/src/$dir" && "$MERLIN" -V "$prog.s" >/dev/null)
+  # Merlin32 writes the binary next to the source, named like the source
+  cp "$OUT/src/$dir/$prog" "$STAGE/$(echo "$prog" | tr a-z A-Z)#06$addr"
+  echo "   $prog -> \$$addr"
+done <<< "$PROGRAMS"
+
+echo "== Creating $DISK"
+"$CADIUS" createvolume "$DISK" "$VOL" 140KB >/dev/null
+"$CADIUS" addfile "$DISK" "/$VOL/" "$PRODOS_DIR/PRODOS" >/dev/null
+"$CADIUS" addfile "$DISK" "/$VOL/" "$PRODOS_DIR/BASIC.SYSTEM" >/dev/null
+for f in DUMP INT RW FP LISSA MAC TEST; do
+  "$CADIUS" createfolder "$DISK" "/$VOL/$f" >/dev/null
+done
+while IFS='|' read -r dir prog addr folder; do
+  [ -z "$prog" ] && continue
+  "$CADIUS" addfile "$DISK" "/$VOL/${folder:+$folder/}" \
+    "$STAGE/$(echo "$prog" | tr a-z A-Z)#06$addr" >/dev/null
+done <<< "$PROGRAMS"
+
+if [ -n "${BASTOKEN:-}" ]; then
+  echo "== Tokenizing Applesoft"
+  while IFS='|' read -r src name folder; do
+    [ -z "$src" ] && continue
+    $BASTOKEN "bas/$src.bas" "$STAGE/$name#FC0801"
+    "$CADIUS" addfile "$DISK" "/$VOL/${folder:+$folder/}" "$STAGE/$name#FC0801" >/dev/null
+  done <<< "$BASIC"
+else
+  echo "== BASTOKEN not set: Applesoft programs NOT added"
+fi
+
+echo "== Catalog"
+"$CADIUS" catalog "$DISK"
