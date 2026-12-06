@@ -1,7 +1,7 @@
 # Builds the UNIDEMO disk (AppleII/UNIDEMO) with Merlin32 + Cadius,
 # using the digarok actions already used by the other workflows.
-# Pushing a tag "unidemo-v1.X" (e.g. unidemo-v1.1) also publishes UNIDEMO1.po as a GitHub Release.
-# The pattern does not match the tags of the next disk (unidemo-v2.*), which has its own workflow.
+# It only builds the disk and uploads it as a workflow artifact: it never creates
+# tags or Releases (the disk image in the Releases is published by hand).
 
 name: CI - UNIDEMO
 
@@ -11,8 +11,6 @@ on:
     paths:
       - 'AppleII/UNIDEMO/**'
       - '.github/workflows/Build-UNIDEMO.yml'
-    tags:
-      - 'unidemo-v1.*'
   pull_request:
     branches: [ master ]
     paths:
@@ -26,8 +24,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write   # needed only to create the Release on tags
 
     steps:
     - uses: actions/checkout@v6
@@ -67,12 +63,3 @@ jobs:
       with:
         name: UNIDEMO1.po
         path: AppleII/UNIDEMO/build/UNIDEMO1.po
-
-    - name: Publish Release
-      if: startsWith(github.ref, 'refs/tags/unidemo-v1.')
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        gh release create "$GITHUB_REF_NAME" AppleII/UNIDEMO/build/UNIDEMO1.po \
-          --title "UNIDEMO" \
-          --notes "UNIDEMO disk image (UNIDEMO1.po) built by CI from AppleII/UNIDEMO."

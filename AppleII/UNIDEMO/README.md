@@ -148,10 +148,9 @@ FP modules, `$6000` for SPKERN, `$0300` for BINLOADER, `$0505` for ULISSA).
 ### Continuous integration and releases
 
 The `CI - UNIDEMO` workflow (`Build-UNIDEMO.yml`) runs the same build on every
-change to this folder and uploads `UNIDEMO1.po` as an artifact. Pushing a tag
-named `unidemo-v1.*` (for example `unidemo-v1.1`) also publishes it as a GitHub
-Release. The ready-made disk image is available from the repository's
-**Releases**.
+change to this folder and uploads `UNIDEMO1.po` as an artifact, so anyone who
+forks the repository can rebuild the disk. The ready-made disk image is
+available from the repository's **Releases**.
 
 ## Running it
 
