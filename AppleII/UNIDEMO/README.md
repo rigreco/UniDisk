@@ -23,8 +23,10 @@ When the disk boots, the menu shows:
   - an **Apple II / II Plus / IIe** with a **LIRON** 3.5 controller card.
 
   The disk is developed and tested on a real Apple IIc.
-- To use the disk in an **emulator**, boot from the internal 5.25" drive
-  (not from the UniDisk), then use the UniDisk 3.5 for the demos.
+- The demos run **inside the UniDisk 3.5** (its own 65C02, 2 KB of RAM and
+  8 KB of ROM), so they need the real hardware. Standard Apple II emulators do
+  not emulate the drive's internal CPU: with them the menu loads, but the
+  calculations do not work.
 - To build from source: see [Building](#building).
 
 ## The main menu
@@ -154,8 +156,8 @@ available from the repository's **Releases**.
 
 ## Running it
 
-1. Write `UNIDEMO1.po` to a disk or use it in your emulator or disk-transfer
-   tool of choice (it is a 140 KB ProDOS-order image).
+1. Write `UNIDEMO1.po` to a disk with your disk-transfer tool of choice (it is
+   a 140 KB ProDOS-order image).
 2. Boot the Apple II from it. `STARTUP` loads automatically.
 3. Pick the UniDisk unit when asked (the choice is automatic if there is only
    one device), then use the menu.
