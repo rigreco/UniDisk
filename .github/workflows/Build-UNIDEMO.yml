@@ -35,9 +35,17 @@ jobs:
     - name: Install Merlin32
       uses: digarok/install-merlin32-action@v0.2.0
 
-    # Also provides ./PRODOS.2.4.3/{PRODOS,BASIC.SYSTEM}
-    - name: Install Cadius
+    # Provides ./PRODOS.2.4.3/{PRODOS,BASIC.SYSTEM}. Its Cadius (1.1) does not
+    # store file dates, so a current Cadius is built from source below.
+    - name: Install Cadius (for ProDOS)
       uses: digarok/install-cadius-action@v0.2.0
+
+    - name: Build current Cadius
+      run: |
+        git clone --depth 1 https://github.com/digarok/cadius "$RUNNER_TEMP/cadius"
+        cmake -S "$RUNNER_TEMP/cadius" -B "$RUNNER_TEMP/cadius/build"
+        cmake --build "$RUNNER_TEMP/cadius/build"
+        echo "CADIUS=$(find "$RUNNER_TEMP/cadius/build" -name Cadius -type f | head -n1)" >> "$GITHUB_ENV"
 
     - name: Setup Python 3
       uses: actions/setup-python@v6
