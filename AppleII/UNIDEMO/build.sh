@@ -72,16 +72,22 @@ while IFS='|' read -r dir prog addr folder; do
 done <<< "$PROGRAMS"
 
 echo "== Creating $DISK"
-"$CADIUS" createvolume "$DISK" "$VOL" 140KB >/dev/null
-"$CADIUS" addfile "$DISK" "/$VOL/" "$PRODOS_DIR/PRODOS" >/dev/null
-"$CADIUS" addfile "$DISK" "/$VOL/" "$PRODOS_DIR/BASIC.SYSTEM" >/dev/null
-for f in DUMP INT RW FP LISSA MAC TEST; do
-  "$CADIUS" createfolder "$DISK" "/$VOL/$f" >/dev/null
-done
+# Files are staged one directory per disk folder, with the ProDOS type and
+# address in a _FileInformation.txt next to them. Unlike the NAME#06ADDR file
+# name form, this works with every Cadius version (the one installed by the
+# CI action is older than the one used locally).
+stage_file() {   # stage_file <folder> <name> <type> <aux> <source file>
+  local d="$STAGE/${1:-root}"
+  mkdir -p "$d"
+  cp "$5" "$d/$2"
+  echo "$2=Type($3),AuxType($4),VersionCreate(00),MinVersion(00),Access(E3)" >> "$d/_FileInformation.txt"
+}
+
 while IFS='|' read -r dir prog addr folder; do
   [ -z "$prog" ] && continue
-  "$CADIUS" addfile "$DISK" "/$VOL/${folder:+$folder/}" \
-    "$STAGE/$(echo "$prog" | tr a-z A-Z)#06$addr" >/dev/null
+  name=$(echo "$prog" | tr a-z A-Z)
+  stage_file "$folder" "$name" 06 "$addr" "$STAGE/$name#06$addr"
+  echo "${folder:-}|$name" >> "$OUT/expected.txt"
 done <<< "$PROGRAMS"
 
 if [ -n "${BASTOKEN:-}" ]; then
@@ -89,11 +95,40 @@ if [ -n "${BASTOKEN:-}" ]; then
   while IFS='|' read -r src name folder; do
     [ -z "$src" ] && continue
     $BASTOKEN "bas/$src.bas" "$STAGE/$name#FC0801"
-    "$CADIUS" addfile "$DISK" "/$VOL/${folder:+$folder/}" "$STAGE/$name#FC0801" >/dev/null
+    stage_file "$folder" "$name" FC 0801 "$STAGE/$name#FC0801"
+    echo "${folder:-}|$name" >> "$OUT/expected.txt"
   done <<< "$BASIC"
 else
   echo "== BASTOKEN not set: Applesoft programs NOT added"
 fi
 
+"$CADIUS" createvolume "$DISK" "$VOL" 140KB >/dev/null
+"$CADIUS" addfile "$DISK" "/$VOL/" "$PRODOS_DIR/PRODOS" >/dev/null
+"$CADIUS" addfile "$DISK" "/$VOL/" "$PRODOS_DIR/BASIC.SYSTEM" >/dev/null
+for f in DUMP INT RW FP LISSA MAC TEST; do
+  "$CADIUS" createfolder "$DISK" "/$VOL/$f" >/dev/null
+done
+while IFS='|' read -r folder name; do
+  "$CADIUS" addfile "$DISK" "/$VOL/${folder:+$folder/}" \
+    "$STAGE/${folder:-root}/$name" >/dev/null
+done < "$OUT/expected.txt"
+
 echo "== Catalog"
-"$CADIUS" catalog "$DISK"
+CATALOG=$("$CADIUS" catalog "$DISK")
+echo "$CATALOG"
+
+# Fail the build if any expected file is missing from the disk (Cadius can
+# skip a file without returning an error). The catalog is a tree: "/VOL/" for
+# the root, "  /FOLDER/" for each folder, then one file per line (name first).
+echo "== Checking the catalog"
+echo "$CATALOG" | awk '
+  /^\/[A-Za-z0-9.]+\/ *$/ { folder=""; next }
+  /^  \/[A-Za-z0-9.]+\/ *$/ { f=$1; gsub("/","",f); folder=f; next }
+  /^  +[A-Z][A-Z0-9.]* +[A-Z]+ +\$/ { print folder "|" $1 }
+' | sort > "$OUT/found.txt"
+{ cat "$OUT/expected.txt"; echo "|PRODOS"; echo "|BASIC.SYSTEM"; } | sort > "$OUT/expected.sorted"
+if ! diff "$OUT/expected.sorted" "$OUT/found.txt"; then
+  echo "ERROR: the files on $DISK differ from the expected list (< expected, > found)" >&2
+  exit 1
+fi
+echo "   all $(wc -l < "$OUT/expected.sorted") files present"
