@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2015,2026 Riccardo Greco — UniDisk 3.5 co-processor demos (UNIDEMO2)
+# See the LICENSE file in the repository for the full GPL v3 text.
+#
+# Builds the UNIDEMO2 disk (AppleII/UNIDEMO2) with Merlin32 + Cadius,
+# using the digarok actions already used by the other workflows.
+# It only builds the disk and uploads it as a workflow artifact: it never creates
+# tags or Releases (the disk image in the Releases is published by hand).
+
+name: CI - UNIDEMO2
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - 'AppleII/UNIDEMO2/**'
+      - 'AppleII/UNIDEMO/*.s'
+      - '.github/workflows/Build-UNIDEMO2.yml'
+  pull_request:
+    branches: [ master ]
+    paths:
+      - 'AppleII/UNIDEMO2/**'
+      - 'AppleII/UNIDEMO/*.s'
+      - '.github/workflows/Build-UNIDEMO2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Install Merlin32
+      uses: digarok/install-merlin32-action@v0.2.0
+
+    # Also provides ./PRODOS.2.4.3/{PRODOS,BASIC.SYSTEM}
+    - name: Install Cadius
+      uses: digarok/install-cadius-action@v0.2.0
+
+    - name: Setup Python 3
+      uses: actions/setup-python@v6
+      with:
+        python-version: '3.x'
+
+    # Applesoft tokenizer (same source used by the Dev repository workflows)
+    - name: Download bastoken
+      run: |
+        mkdir -p bastoken
+        curl -sL "https://raw.githubusercontent.com/KrisKennaway/bastoken/master/bastoken.py" \
+          -o bastoken/bastoken.py
+
+    - name: Build UNIDEMO2.po
+      run: BASTOKEN="python3 $GITHUB_WORKSPACE/bastoken/bastoken.py" ./AppleII/UNIDEMO2/build.sh
+
+    - name: Upload errors
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: UNIDEMO2-errors
+        path: AppleII/UNIDEMO2/**/*_Output.txt
+        if-no-files-found: ignore
+
+    - name: Upload disk
+      uses: actions/upload-artifact@v7
+      with:
+        name: UNIDEMO2.po
+        path: AppleII/UNIDEMO2/build/UNIDEMO2.po
